@@ -402,11 +402,13 @@ const ClubEventPaymentPage = () => {
   }
 
   const eventFee = Number(event.amount) || 0;
-  const isRoboticsEvent = Boolean(
-    (slug && slug.toLowerCase().includes('robotics-3-0')) ||
-    (event?.slug_link && event.slug_link.toLowerCase().includes('robotics-3-0')) ||
-    (event?.name && event.name.toLowerCase().includes('robotics 3.0'))
-  );
+  const closingDateText = event?.registrationClosingDate
+    ? new Date(event.registrationClosingDate).toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    })
+    : '';
 
   return (
     <div className="club-payment-wrapper">
@@ -583,10 +585,10 @@ const ClubEventPaymentPage = () => {
             <span className="checkout-badge">Step 2 of 2: Checkout</span>
             <h2>Complete Your Payment</h2>
             <p className="event-name-tag">{event.name}</p>
-            {isRoboticsEvent && (
+            {closingDateText && (
               <div className="event-deadline-badge" style={{ marginTop: '0.6rem' }}>
                 <Clock size={15} />
-                <span>Registration will be closed nov 20</span>
+                <span>Registration Closes on {closingDateText}</span>
               </div>
             )}
           </div>

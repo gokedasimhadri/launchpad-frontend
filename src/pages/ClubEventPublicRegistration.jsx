@@ -707,11 +707,13 @@ const ClubEventPublicRegistration = () => {
   const expectedPersons = event.personsCount || event.maxTeamSize || event.minTeamSize || 2;
   const minTeamSize = Math.max(1, event.minTeamSize || expectedPersons);
   const maxTeamSize = Math.max(minTeamSize, event.maxTeamSize || expectedPersons);
-  const isRoboticsEvent = Boolean(
-    (slug && slug.toLowerCase().includes('robotics-3-0')) ||
-    (event?.slug_link && event.slug_link.toLowerCase().includes('robotics-3-0')) ||
-    (event?.name && event.name.toLowerCase().includes('robotics 3.0'))
-  );
+  const closingDateText = event?.registrationClosingDate
+    ? new Date(event.registrationClosingDate).toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    })
+    : '';
 
   return (
     <div className="club-event-public-wrapper">
@@ -868,10 +870,10 @@ const ClubEventPublicRegistration = () => {
             <p style={{ fontWeight: '600', color: 'var(--primary-color)', marginTop: '0.35rem', fontSize: '1.05rem', letterSpacing: '0.3px' }}>
               {event.name}
             </p>
-            {isRoboticsEvent && (
+            {closingDateText && !isClosed && (
               <div className="event-deadline-badge">
                 <Clock size={15} />
-                <span>Registration Closes on November 20!</span>
+                <span>Registration Closes on {closingDateText}</span>
               </div>
             )}
           </div>

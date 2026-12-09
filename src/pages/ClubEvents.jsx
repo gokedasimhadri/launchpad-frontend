@@ -68,6 +68,7 @@ const ClubEvents = () => {
     name: '',
     amount: '',
     registration: 'open',
+    registrationClosingDate: '',
     slug_link: '',
     status: 'active',
     role: !isDean ? currentUsername : '',
@@ -166,6 +167,7 @@ const ClubEvents = () => {
       name: '',
       amount: '',
       registration: 'open',
+      registrationClosingDate: '',
       slug_link: '',
       status: 'active',
       role: !isDean ? currentUsername : (filterRole !== 'all' ? filterRole : ''),
@@ -184,6 +186,9 @@ const ClubEvents = () => {
       name: event.name || '',
       amount: event.amount !== undefined ? event.amount : '',
       registration: event.registration || 'open',
+      registrationClosingDate: event.registrationClosingDate
+        ? new Date(event.registrationClosingDate).toISOString().split('T')[0]
+        : '',
       slug_link: event.slug_link || '',
       status: event.status || 'active',
       role: event.role || (!isDean ? currentUsername : ''),
@@ -244,6 +249,7 @@ const ClubEvents = () => {
         name: formData.name.trim(),
         amount: Number(formData.amount),
         registration: formData.registration,
+        registrationClosingDate: formData.registrationClosingDate || null,
         slug_link: cleanSlug,
         status: formData.status,
         role: !isDean ? currentUsername : (formData.role ? formData.role.trim() : ''),
@@ -901,6 +907,44 @@ const ClubEvents = () => {
                       <span>Closed</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Registration Closing Date */}
+                <div className="form-group">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="form-label" style={{ marginBottom: 0 }}>
+                      Registration Closing Date
+                    </label>
+                    {formData.registrationClosingDate && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, registrationClosingDate: '' })}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#ef4444',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          padding: 0
+                        }}
+                      >
+                        Clear date
+                      </button>
+                    )}
+                  </div>
+                  <div className="form-input-group" style={{ marginTop: '0.45rem' }}>
+                    <Calendar size={16} className="input-prefix-icon" />
+                    <input
+                      type="date"
+                      className="form-input has-prefix"
+                      value={formData.registrationClosingDate}
+                      onChange={(e) => setFormData({ ...formData, registrationClosingDate: e.target.value })}
+                    />
+                  </div>
+                  <span className="helper-text" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    Optional: Displays closing date notice on the public registration link
+                  </span>
                 </div>
 
                 {/* Slug Link */}
