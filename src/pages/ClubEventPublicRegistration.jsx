@@ -15,7 +15,9 @@ import {
   Check,
   X,
   Download,
-  Clock
+  Clock,
+  FileText,
+  AlertTriangle
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import ThemeToggle from '../components/ThemeToggle';
@@ -47,6 +49,9 @@ const ClubEventPublicRegistration = () => {
   const [isLoadingStudent, setIsLoadingStudent] = useState(false);
   const [duplicateError, setDuplicateError] = useState('');
   const [pendingPaymentInfo, setPendingPaymentInfo] = useState(null);
+  const [invoiceModalData, setInvoiceModalData] = useState(null);
+  const [pendingModalData, setPendingModalData] = useState(null);
+  const [isDownloadingInvoice, setIsDownloadingInvoice] = useState(false);
   const [notification, setNotification] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registrationSuccess, setRegistrationSuccess] = useState(null);
@@ -177,14 +182,14 @@ const ClubEventPublicRegistration = () => {
   useEffect(() => {
     if (event?.teamType === 'per_team') return;
 
-    const fetchStudentData = async () => {
-      const cleanRNo = formData.rNo.trim();
-      if (!cleanRNo || cleanRNo.length < 2 || !event) {
-        setDuplicateError('');
-        setPendingPaymentInfo(null);
-        return;
-      }
+    const cleanRNo = formData.rNo.trim();
+    if (!cleanRNo || cleanRNo.length < 2 || !event) {
+      setDuplicateError('');
+      setPendingPaymentInfo(null);
+      return;
+    }
 
+    const timer = setTimeout(async () => {
       setIsLoadingStudent(true);
       setDuplicateError('');
       setPendingPaymentInfo(null);
@@ -198,12 +203,24 @@ const ClubEventPublicRegistration = () => {
           if (checkData.exists) {
             if (checkData.isPaid) {
               setDuplicateError(checkData.message || 'This roll number is already registered and payment is completed.');
+              setInvoiceModalData({
+                rNo: rNoUpper,
+                registration: checkData.registration,
+                payment: checkData.payment,
+                isFree: checkData.isFree,
+              });
               setIsLoadingStudent(false);
               return;
             } else if (checkData.isPendingPayment) {
+              const pendingMsg = checkData.message || 'Registration details already saved, payment is pending.';
               setPendingPaymentInfo({
                 rNo: rNoUpper,
-                message: checkData.message || 'Registration details already saved! Proceed to complete payment.'
+                message: pendingMsg
+              });
+              setPendingModalData({
+                rNo: rNoUpper,
+                registration: checkData.registration,
+                message: pendingMsg,
               });
               if (checkData.registration) {
                 setFormData(prev => ({
@@ -239,9 +256,9 @@ const ClubEventPublicRegistration = () => {
       } finally {
         setIsLoadingStudent(false);
       }
-    };
+    }, 250);
 
-    fetchStudentData();
+    return () => clearTimeout(timer);
   }, [formData.rNo, slug, event, backendUrl, fetchStudentProfile]);
 
   // Handle Per-Head Input Change
@@ -283,6 +300,12 @@ const ClubEventPublicRegistration = () => {
         const checkData = await checkRes.json();
         if (checkData.exists) {
           if (checkData.isPaid) {
+            setInvoiceModalData({
+              rNo: rNoUpper,
+              registration: checkData.registration,
+              payment: checkData.payment,
+              isFree: checkData.isFree,
+            });
             setTeamMembers(prev => {
               const next = [...prev];
               if (next[index]) {
@@ -296,6 +319,11 @@ const ClubEventPublicRegistration = () => {
             });
             return;
           } else if (checkData.isPendingPayment) {
+            setPendingModalData({
+              rNo: rNoUpper,
+              registration: checkData.registration,
+              message: checkData.message || 'Registration details already saved, payment is pending.',
+            });
             if (index === 0) {
               setPendingPaymentInfo({
                 rNo: rNoUpper,
@@ -647,6 +675,31 @@ const ClubEventPublicRegistration = () => {
     }, 1200);
   };
 
+  const handleDownloadInvoicePDF = async (targetRNo) => {
+    if (!targetRNo) return;
+    setIsDownloadingInvoice(true);
+    try {
+      const url = `${backendUrl}/api/club-events/${slug}/invoice-pdf/${encodeURIComponent(targetRNo)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Failed to download invoice');
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `Aditya_Payment_Invoice_${targetRNo.replace(/[^a-zA-Z0-9]/g, '')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+      showNotification('Payment invoice downloaded successfully!');
+    } catch (err) {
+      console.error('Invoice PDF download error:', err);
+      window.open(`${backendUrl}/api/club-events/${slug}/invoice-pdf/${encodeURIComponent(targetRNo)}`, '_blank');
+    } finally {
+      setIsDownloadingInvoice(false);
+    }
+  };
+
   // Loading Screen
   if (isEventLoading) {
     return (
@@ -892,10 +945,19 @@ const ClubEventPublicRegistration = () => {
             </div>
           )}
 
+          {!isClosed && !isInactive && (
+            <div className="duplicate-warning-banner">
+              <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong>Important Notice:</strong> Do <strong>NOT</strong> make a duplicate registration or duplicate payment. If your amount was deducted and payment is pending, please wait <strong>30 minutes</strong> for automatic payment confirmation. Already registered? Enter your Roll Number below to view &amp; download your Payment Invoice.
+              </div>
+            </div>
+          )}
+
           {pendingPaymentInfo && (
             <div style={{
-              background: 'rgba(190, 147, 55, 0.12)',
-              border: '1px solid rgba(190, 147, 55, 0.3)',
+              background: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
               borderRadius: '12px',
               padding: '1rem',
               marginBottom: '1.5rem',
@@ -905,12 +967,12 @@ const ClubEventPublicRegistration = () => {
               gap: '1rem',
               flexWrap: 'wrap'
             }}>
-              <div>
-                <strong style={{ color: 'var(--text-main)', display: 'block', fontSize: '0.9rem' }}>
-                  Registration Already Saved for {pendingPaymentInfo.rNo}
+              <div style={{ flex: 1, minWidth: '220px' }}>
+                <strong style={{ color: '#b45309', display: 'block', fontSize: '0.92rem' }}>
+                  Payment Pending for {pendingPaymentInfo.rNo}
                 </strong>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                  {pendingPaymentInfo.message}
+                <span style={{ color: 'var(--text-main)', fontSize: '0.83rem', display: 'block', marginTop: '0.2rem', lineHeight: 1.45 }}>
+                  If your amount was deducted, please <strong>wait 30 minutes</strong> for payment confirmation. Do <strong>NOT</strong> make a duplicate registration or payment.
                 </span>
               </div>
               <button
@@ -923,14 +985,14 @@ const ClubEventPublicRegistration = () => {
                   borderRadius: '8px',
                   padding: '0.55rem 1.1rem',
                   fontWeight: '600',
-                  fontSize: '0.88rem',
+                  fontSize: '0.85rem',
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.4rem'
                 }}
               >
-                <span>Proceed to Payment</span>
+                <span>Pay Now (If Not Paid)</span>
                 <ArrowRight size={15} />
               </button>
             </div>
@@ -1394,6 +1456,170 @@ const ClubEventPublicRegistration = () => {
               )}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* ==================== ALREADY REGISTERED PAYMENT INVOICE POPUP ==================== */}
+      {invoiceModalData && (() => {
+        const reg = invoiceModalData.registration || {};
+        const pay = invoiceModalData.payment || {};
+        const isFreeReg = invoiceModalData.isFree || reg.paymentStatus === 'free' || Number(event?.amount) === 0;
+        const paidAmt = isFreeReg ? 0 : (pay.amount ?? reg.amountPaid ?? event?.amount ?? 0);
+        const txnId = pay.transactionId || pay.razorpayPaymentId || reg.transactionId || reg.razorpayPaymentId || (isFreeReg ? 'FREE' : 'Verified');
+        const paidDate = new Date(pay.createdAt || reg.createdAt || Date.now()).toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
+        return (
+          <div className="public-popup-backdrop" onClick={() => setInvoiceModalData(null)}>
+            <div className="public-popup-card" onClick={(e) => e.stopPropagation()}>
+              <div className="public-popup-header paid">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <FileText size={22} />
+                  <div>
+                    <h3>Already Registered — Payment Invoice</h3>
+                    <p>{event?.name}</p>
+                  </div>
+                </div>
+                <button className="public-popup-close" onClick={() => setInvoiceModalData(null)}>
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="public-popup-body">
+                <div className="invoice-status-strip">
+                  <CheckCircle2 size={18} color="#10b981" />
+                  <span>
+                    {isFreeReg
+                      ? 'Registration Confirmed (Free Event). No duplicate registration needed.'
+                      : 'Payment Verified & Confirmed! Do not make a duplicate payment.'}
+                  </span>
+                </div>
+
+                <div className="invoice-details-grid">
+                  <div className="invoice-row">
+                    <span>Roll Number</span>
+                    <strong>{reg.rNo || invoiceModalData.rNo}</strong>
+                  </div>
+                  <div className="invoice-row">
+                    <span>Student Name</span>
+                    <strong>{reg.name || 'N/A'}</strong>
+                  </div>
+                  <div className="invoice-row">
+                    <span>Branch</span>
+                    <strong>{reg.branch || 'N/A'}</strong>
+                  </div>
+                  {reg.email && (
+                    <div className="invoice-row">
+                      <span>Email</span>
+                      <strong>{reg.email}</strong>
+                    </div>
+                  )}
+                  {reg.teamType === 'per_team' && reg.teamName && (
+                    <div className="invoice-row">
+                      <span>Team Name</span>
+                      <strong>{reg.teamName}</strong>
+                    </div>
+                  )}
+                  <div className="invoice-row">
+                    <span>Amount Paid</span>
+                    <strong style={{ color: '#10b981' }}>{isFreeReg ? 'FREE (₹0)' : `₹${paidAmt}`}</strong>
+                  </div>
+                  <div className="invoice-row">
+                    <span>Transaction ID</span>
+                    <strong style={{ fontFamily: 'monospace' }}>{txnId}</strong>
+                  </div>
+                  <div className="invoice-row">
+                    <span>Date &amp; Time</span>
+                    <strong>{paidDate}</strong>
+                  </div>
+                </div>
+
+                <div className="public-popup-actions">
+                  <button
+                    type="button"
+                    className="popup-btn-secondary"
+                    onClick={() => setInvoiceModalData(null)}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="popup-btn-primary"
+                    onClick={() => handleDownloadInvoicePDF(reg.rNo || invoiceModalData.rNo)}
+                    disabled={isDownloadingInvoice}
+                  >
+                    <Download size={16} />
+                    <span>{isDownloadingInvoice ? 'Downloading...' : 'Download Invoice (PDF)'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ==================== PENDING PAYMENT 30-MIN WAIT POPUP ==================== */}
+      {pendingModalData && (
+        <div className="public-popup-backdrop" onClick={() => setPendingModalData(null)}>
+          <div className="public-popup-card" onClick={(e) => e.stopPropagation()}>
+            <div className="public-popup-header pending">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <Clock size={22} />
+                <div>
+                  <h3>Payment Confirmation Pending</h3>
+                  <p>Roll Number: {pendingModalData.rNo}</p>
+                </div>
+              </div>
+              <button className="public-popup-close" onClick={() => setPendingModalData(null)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="public-popup-body">
+              <div className="pending-alert-box">
+                <AlertTriangle size={22} style={{ color: '#d97706', flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <strong style={{ display: 'block', marginBottom: '0.35rem', fontSize: '0.95rem' }}>
+                    Please Wait 30 Minutes for Payment Confirmation
+                  </strong>
+                  <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.55 }}>
+                    Your registration for <strong>{event?.name}</strong> is already saved and payment is currently <strong>pending</strong>.
+                  </p>
+                  <ul style={{ margin: '0.6rem 0 0 1.1rem', padding: 0, fontSize: '0.86rem', lineHeight: 1.55 }}>
+                    <li>If your amount was already deducted from your bank/UPI account, please <strong>wait 30 minutes</strong> for automatic confirmation.</li>
+                    <li><strong>Do NOT make a duplicate registration or duplicate payment.</strong></li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="public-popup-actions">
+                <button
+                  type="button"
+                  className="popup-btn-secondary"
+                  onClick={() => setPendingModalData(null)}
+                >
+                  I Will Wait (Close)
+                </button>
+                <button
+                  type="button"
+                  className="popup-btn-primary"
+                  onClick={() => {
+                    const r = pendingModalData.rNo;
+                    setPendingModalData(null);
+                    navigate(`/event/${slug}/payment/${r}`);
+                  }}
+                >
+                  <span>Proceed to Payment (If Not Paid)</span>
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

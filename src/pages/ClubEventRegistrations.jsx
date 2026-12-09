@@ -74,8 +74,25 @@ const ClubEventRegistrations = () => {
 
   // Sync state
   const [isSyncing, setIsSyncing] = useState(false);
+  const [syncCronStatus, setSyncCronStatus] = useState(null);
   const [manualTxnInput, setManualTxnInput] = useState('');
   const [isVerifyingSingle, setIsVerifyingSingle] = useState(false);
+
+  const fetchSyncCronStatus = async () => {
+    try {
+      const res = await fetch(`${backendUrl}/api/club-events/sync-cron-status`);
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSyncCronStatus(data);
+      }
+    } catch {
+      // Ignore status fetch failures
+    }
+  };
+
+  useEffect(() => {
+    fetchSyncCronStatus();
+  }, []);
 
   const handleSyncAllPending = async () => {
     setIsSyncing(true);
@@ -508,11 +525,28 @@ const ClubEventRegistrations = () => {
             className="export-csv-btn"
             onClick={handleSyncAllPending}
             disabled={isSyncing}
-            title="Scan and sync all pending registrations against Razorpay live transactions"
-            style={{ background: '#10b981', borderColor: '#10b981' }}
+            title={
+              syncCronStatus?.enabled
+                ? `Auto-sync runs every ${syncCronStatus.intervalMinutes} min(s). Click to sync manually now.`
+                : 'Scan and sync all pending registrations against Razorpay live transactions'
+            }
+            style={{ background: '#10b981', borderColor: '#10b981', gap: '0.45rem' }}
           >
             <ShieldCheck size={18} className={isSyncing ? 'spinning' : ''} />
             <span>{isSyncing ? 'Syncing...' : 'Sync Razorpay'}</span>
+            {syncCronStatus?.enabled && !isSyncing && (
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  background: 'rgba(255, 255, 255, 0.22)',
+                  padding: '2px 7px',
+                  borderRadius: '100px',
+                }}
+              >
+                Auto {syncCronStatus.intervalMinutes}m
+              </span>
+            )}
           </button>
           <button
             className="export-csv-btn"
